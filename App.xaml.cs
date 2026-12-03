@@ -58,6 +58,10 @@ public partial class App : Application
         // First run: a taskbar widget is expected to come back after a restart.
         using (var k = Registry.CurrentUser.CreateSubKey(@"Software\ClaudeLimits"))
             if (k.GetValue("Initialized") is null) { StartsWithWindows = true; k.SetValue("Initialized", 1); }
+        // Moved the folder? Keep autostart on, pointing at where we run now.
+        using (var run = Registry.CurrentUser.OpenSubKey(RunKey))
+            if (run?.GetValue(RunName) is string s && !s.Contains(Environment.ProcessPath!, StringComparison.OrdinalIgnoreCase))
+                StartsWithWindows = true;
         StartMenu.Ensure();
 
         _timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
