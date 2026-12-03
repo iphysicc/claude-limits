@@ -24,7 +24,7 @@ static class StartMenu
                     && Path.GetFileName(t).Equals("ClaudeLimits.exe", StringComparison.OrdinalIgnoreCase))
                     File.Delete(old);
 
-            // A separate .ico: the Start menu tends to show a blank icon for an exe it cached earlier.
+            // The shipped .ico, falling back to the icon inside the exe.
             var ico = Path.Combine(Path.GetDirectoryName(exe)!, "app.ico");
             if (!File.Exists(ico)) ico = exe;
             if (File.Exists(LinkPath) && string.Equals(TargetOf(LinkPath), exe, StringComparison.OrdinalIgnoreCase)
