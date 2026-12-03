@@ -10,15 +10,16 @@ namespace ClaudeLimits;
 /// </summary>
 static class StartMenu
 {
+    // The product name, the same in every language, so the app is found under one name everywhere.
     public static string LinkPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.Programs), Strings.Get("AppName") + ".lnk");
+        Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Claude Limits.lnk");
 
     public static void Ensure()
     {
         try
         {
             var exe = Environment.ProcessPath!;
-            // One shortcut, whatever language it was made in: drop ones that point at us under another name.
+            // One shortcut: drop ones that point at us under another name (older versions used the localized name).
             foreach (var old in Directory.EnumerateFiles(Path.GetDirectoryName(LinkPath)!, "*.lnk"))
                 if (!old.Equals(LinkPath, StringComparison.OrdinalIgnoreCase) && TargetOf(old) is string t
                     && Path.GetFileName(t).Equals("ClaudeLimits.exe", StringComparison.OrdinalIgnoreCase))
