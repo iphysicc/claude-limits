@@ -24,16 +24,36 @@ static class StartMenu
                     && Path.GetFileName(t).Equals("ClaudeLimits.exe", StringComparison.OrdinalIgnoreCase))
                     File.Delete(old);
 
-            if (File.Exists(LinkPath) && string.Equals(TargetOf(LinkPath), exe, StringComparison.OrdinalIgnoreCase)) return;
+            // A separate .ico: the Start menu tends to show a blank icon for an exe it cached earlier.
+            var ico = Path.Combine(Path.GetDirectoryName(exe)!, "app.ico");
+            if (!File.Exists(ico)) ico = exe;
+            if (File.Exists(LinkPath) && string.Equals(TargetOf(LinkPath), exe, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(IconOf(LinkPath), ico, StringComparison.OrdinalIgnoreCase)) return;
             var link = (IShellLinkW)new ShellLink();
             link.SetPath(exe);
             link.SetWorkingDirectory(Path.GetDirectoryName(exe)!);
             link.SetDescription(Strings.Get("AppName"));
-            link.SetIconLocation(exe, 0);
+            link.SetIconLocation(ico, 0);
             ((IPersistFile)link).Save(LinkPath, true);
+            SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0, IntPtr.Zero, IntPtr.Zero);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or COMException) { App.Log(e); }
     }
+
+    static string? IconOf(string lnk)
+    {
+        try
+        {
+            var link = (IShellLinkW)new ShellLink();
+            ((IPersistFile)link).Load(lnk, 0);
+            var sb = new StringBuilder(1024);
+            link.GetIconLocation(sb, sb.Capacity, out _);
+            return sb.ToString();
+        }
+        catch (COMException) { return null; }
+    }
+
+    [DllImport("shell32.dll")] static extern void SHChangeNotify(int eventId, uint flags, IntPtr a, IntPtr b);
 
     static string? TargetOf(string lnk)
     {
