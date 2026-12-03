@@ -17,9 +17,9 @@ A small Windows 11 taskbar button that shows your **Claude Code usage limits**. 
 
 1. Download `ClaudeLimits-win-x64.zip` (or `-win-arm64`) from [Releases](../../releases).
 2. Extract it to a short path, for example `%LOCALAPPDATA%\ClaudeLimits`. Windows App SDK fails to load from very deep folders.
-3. Run `ClaudeLimits.exe`. On first run it turns on **Start with Windows**. You can turn that off from the right-click menu.
+3. Run `ClaudeLimits.exe`. It adds **Claude Limits** to the Start menu and, on first run, turns on **Start with Windows** (you can turn that off from the right-click menu). Launching it again from the Start menu opens the panel.
 
-To uninstall: right-click the button, turn off **Start with Windows**, choose **Quit**, then delete the folder.
+To uninstall: right-click the button, turn off **Start with Windows**, choose **Quit**, then delete the folder and the **Claude Limits** shortcut in `%APPDATA%\Microsoft\Windows\Start Menu\Programs`.
 
 You need Windows 11 (Windows 10 2004 or later should work but is untested) and [Claude Code](https://claude.com/claude-code) signed in with a Claude account (`claude`, then `/login`).
 

@@ -10,6 +10,7 @@ public partial class App : Application
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "ClaudeLimits";
     static Mutex? _single;
+    static EventWaitHandle? _show;
     readonly UsageClient _client = new();
     TaskbarButton? _tray;
     FlyoutWindow? _flyout;
@@ -34,8 +35,12 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // Launching again (Start menu, a double-click on the exe) opens the running one's flyout.
+        _show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ClaudeLimitsShow");
         _single = new Mutex(true, @"Local\ClaudeLimitsTray", out var first);
-        if (!first) { Exit(); return; }
+        if (!first) { _show.Set(); Exit(); return; }
+        var ui = DispatcherQueue.GetForCurrentThread();
+        ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => ui.TryEnqueue(Open), null, -1, false);
 
         try { SetPreferredAppMode(1 /* AllowDark: follow the system theme */); FlushMenuThemes(); } catch (EntryPointNotFoundException) { }
         var argv = Environment.GetCommandLineArgs();
@@ -53,6 +58,7 @@ public partial class App : Application
         // First run: a taskbar widget is expected to come back after a restart.
         using (var k = Registry.CurrentUser.CreateSubKey(@"Software\ClaudeLimits"))
             if (k.GetValue("Initialized") is null) { StartsWithWindows = true; k.SetValue("Initialized", 1); }
+        StartMenu.Ensure();
 
         _timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         _timer.Interval = TimeSpan.FromMinutes(5);
@@ -68,6 +74,12 @@ public partial class App : Application
         if (_flyout!.IsOpen) { _flyout.Hide(); return; }
         // This very click deactivated (and so hid) the flyout a moment ago: leave it closed.
         if ((DateTime.UtcNow - _flyout.LastHidden).TotalMilliseconds < 300) return;
+        Open();
+    }
+
+    void Open()
+    {
+        if (_flyout is null || _flyout.IsOpen) return;
         _flyout.Render(_data, _error, _loading);
         _flyout.ShowAt(_tray!.Rect);
         _ = RefreshAsync();
