@@ -60,8 +60,9 @@ public sealed class TaskbarButton : IDisposable
     #endregion
 
     readonly Native.WndProc _proc;
-    readonly IntPtr _hwnd, _tip;
-    IntPtr _owner;
+    readonly Microsoft.UI.Dispatching.DispatcherQueue _ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+    IntPtr _hwnd, _tip, _owner;
+    bool _disposed;
     Native.RECT _rect;
     bool _visible, _hover, _pressed, _tracking;
     int? _percent;
@@ -79,18 +80,30 @@ public sealed class TaskbarButton : IDisposable
         _proc = WndProc;
         var cls = new Native.WNDCLASS { lpfnWndProc = _proc, hInstance = Native.GetModuleHandle(IntPtr.Zero), lpszClassName = "ClaudeLimitsTaskbarButton" };
         Native.RegisterClass(ref cls);
-        _hwnd = Native.CreateWindowEx(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
-            cls.lpszClassName, "Claude limitleri", WS_POPUP, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, cls.hInstance, IntPtr.Zero);
-
-        _tip = Native.CreateWindowEx(WS_EX_TOPMOST, "tooltips_class32", "", WS_POPUP | 0x01 /* TTS_ALWAYSTIP */ | 0x02 /* TTS_NOPREFIX */,
-            0, 0, 0, 0, _hwnd, IntPtr.Zero, cls.hInstance, IntPtr.Zero);
-        var ti = ToolInfo();
-        SendMessage(_tip, 0x0432 /* TTM_ADDTOOLW */, IntPtr.Zero, ref ti);
-
         SystemEvents.UserPreferenceChanged += (_, _) => Paint();
         SystemEvents.DisplaySettingsChanged += (_, _) => Place();
+        Create();
+    }
+
+    /// <summary>
+    /// Makes the window. Owned windows die with their owner, so when Explorer restarts and takes
+    /// Shell_TrayWnd down, the button is destroyed too; WM_NCDESTROY then brings it back here, and
+    /// Place() re-attaches it once the new taskbar is up.
+    /// </summary>
+    void Create()
+    {
+        var inst = Native.GetModuleHandle(IntPtr.Zero);
+        _owner = IntPtr.Zero; _visible = false; _hover = _pressed = _tracking = false;
+        _hwnd = Native.CreateWindowEx(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+            "ClaudeLimitsTaskbarButton", Strings.Get("AppName"), WS_POPUP, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, inst, IntPtr.Zero);
+
+        _tip = Native.CreateWindowEx(WS_EX_TOPMOST, "tooltips_class32", "", WS_POPUP | 0x01 /* TTS_ALWAYSTIP */ | 0x02 /* TTS_NOPREFIX */,
+            0, 0, 0, 0, _hwnd, IntPtr.Zero, inst, IntPtr.Zero);
+        var ti = ToolInfo();
+        SendMessage(_tip, 0x0432 /* TTM_ADDTOOLW */, IntPtr.Zero, ref ti);
         SetTimer(_hwnd, 1, 250, IntPtr.Zero);
         Place();
+        Paint();
     }
 
     TOOLINFO ToolInfo() => new()
@@ -112,6 +125,7 @@ public sealed class TaskbarButton : IDisposable
     /// <summary>Puts the button just left of the tray (whose first child is the chevron), or hides it.</summary>
     void Place()
     {
+        if (_hwnd == IntPtr.Zero) return;
         var taskbar = FindWindow("Shell_TrayWnd", null);
         var tray = taskbar == IntPtr.Zero ? IntPtr.Zero : FindWindowEx(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
         bool show = tray != IntPtr.Zero && IsWindowVisible(taskbar) && !FullScreenAppRunning();
@@ -166,6 +180,7 @@ public sealed class TaskbarButton : IDisposable
 
     void Paint()
     {
+        if (_hwnd == IntPtr.Zero) return;
         int w = Math.Max(1, _rect.Right - _rect.Left), h = Math.Max(1, _rect.Bottom - _rect.Top);
         Native.GetDpiForMonitor(Native.MonitorFromPoint(new Native.POINT { X = _rect.Left, Y = _rect.Top }, 2), 0, out var dpi, out _);
         float s = dpi / 96f;
@@ -234,6 +249,9 @@ public sealed class TaskbarButton : IDisposable
         switch (msg)
         {
             case WM_TIMER: Place(); return IntPtr.Zero;
+            case 0x82 /* WM_NCDESTROY */:
+                if (h == _hwnd && !_disposed) { _hwnd = IntPtr.Zero; _ui.TryEnqueue(Create); }
+                break;
             case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
             case WM_SETCURSOR: SetCursor(LoadCursor(IntPtr.Zero, 32512 /* IDC_ARROW */)); return 1;
             case WM_MOUSEMOVE:
@@ -260,6 +278,7 @@ public sealed class TaskbarButton : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         KillTimer(_hwnd, 1);
         DestroyWindow(_tip);
         DestroyWindow(_hwnd);
